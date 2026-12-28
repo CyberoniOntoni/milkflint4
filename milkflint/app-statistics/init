@@ -3,9 +3,10 @@ B=/bin/busybox
 $B mount -t devtmpfs d /dev; $B mount -t proc p /proc
 $B mount -t 9p -o trans=virtio,version=9p2000.L,cache=loose,ro rootfs /n
 WORK=$($B sed 's/.*WORK=\([^ ]*\).*/\1/' /proc/cmdline)
+PART=$($B sed 's/.*PART=\([^ ]*\).*/\1/' /proc/cmdline)
 $B mount -t proc p /n/proc; $B mount -t sysfs s /n/sys; $B mount -t devtmpfs d /n/dev
 $B mount -t tmpfs t /n/run; $B mount -t tmpfs t /n/tmp-vm 2>/dev/null
 $B ln -s /proc/self/fd /n/dev/fd; $B ln -s /proc/self/fd/0 /n/dev/stdin
 $B mkdir /n/run/netns
-$B chroot /n /bin/bash $WORK/tests/router.sh $WORK </dev/null >/dev/ttyS0 2>&1
+$B chroot /n /bin/bash $WORK/tests/router.sh $WORK $PART </dev/null >/dev/ttyS0 2>&1
 $B poweroff -f

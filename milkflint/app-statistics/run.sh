@@ -3,13 +3,13 @@
 # rules, the patched nlbwmon counts and milkflint-apps names. It needs no
 # Flint 4 and shows nothing about its network chip or its Wi-Fi.
 #
-# run.sh <folder>, which holds:
+# run.sh <folder> [core|stress]. The folder holds:
 #   bzImage          x86-64 kernel with this repository's generic patches
 #   bin/             nlbwmon, nlbw and milkflint-apps for this computer
 #   firewall4/       its source with our patches; ucode/ a built ucode
 #   nDPI/            its source, for the recorded connections
 set -e
-W=$(readlink -f "$1"); H=$(dirname "$(readlink -f "$0")")
+W=$(readlink -f "$1"); H=$(dirname "$(readlink -f "$0")"); PART=${2:-core}
 rm -rf "$W/tests" "$W/ird"; mkdir -p "$W/tests" "$W"/ird/{bin,n,proc,dev}
 cp "$H"/*.{py,sh} "$H/../../package/milkflint/milkflint-apps/files/copy.nft" "$W/tests/"
 cp -r "$H/stub" "$H/page-call.uc" "$W/tests/"
@@ -41,7 +41,7 @@ diff "$W/before.nft" "$W/after.nft" || true
 cp "$H/init" "$W/ird/init"; chmod +x "$W/ird/init"; cp "$(command -v busybox)" "$W/ird/bin/"
 (cd "$W/ird" && find . | cpio -o -H newc 2>/dev/null | gzip) >"$W/ird.gz"
 timeout "${LIMIT:-560}" qemu-system-x86_64 -accel tcg,thread=multi -cpu max -smp 4 -m 3G -nographic -no-reboot -net none \
-	-kernel "$W/bzImage" -initrd "$W/ird.gz" -append "console=ttyS0 quiet panic=-1 WORK=$W" \
+	-kernel "$W/bzImage" -initrd "$W/ird.gz" -append "console=ttyS0 quiet panic=-1 WORK=$W PART=$PART" \
 	-fsdev local,id=r,path=/,security_model=none,readonly=on,multidevs=remap \
-	-device virtio-9p-pci,fsdev=r,mount_tag=rootfs </dev/null | grep --line-buffered -avE 'SeaBIOS|iPXE|Booting|^\s*$' | tee "$W/result.txt"
-grep -q 'ALL PASSED' "$W/result.txt"
+	-device virtio-9p-pci,fsdev=r,mount_tag=rootfs </dev/null | grep --line-buffered -avE 'SeaBIOS|iPXE|Booting|^\s*$' | tee "$W/result-$PART.txt"
+grep -q 'ALL PASSED' "$W/result-$PART.txt"

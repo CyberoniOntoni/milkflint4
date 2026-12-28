@@ -4,6 +4,7 @@
 # wrote the rules.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin WORK=$1
+PART=$2
 H=$WORK/tests
 mount -t tmpfs t /var/tmp
 FAIL=0
@@ -35,7 +36,7 @@ S=/run/milkflint-apps
 mkdir -p $S /run/db /run/tmp; chgrp nogroup $S; chmod 2750 $S
 
 count() {
-	$WORK/bin/nlbwmon -A $S/names.sock -o /run/db -p $H/protocols -r 2s -i 1h -I 1 -G 10 -L 50000 \
+	$WORK/bin/nlbwmon -A $S/names.sock -o /run/db -p $H/protocols -r 2s -i 1h -I 1 -G 10 -L ${LIMIT:-50000} \
 		-s 192.168.26.0/24 -s 2001:db8:1000:1::/64 & NLB=$!
 }
 detect() { $WORK/bin/milkflint-apps -d $S -u nobody -v >>/run/names.log & APP=$!; }
@@ -55,6 +56,8 @@ echo "== rules of firewall4"
 nft -f $WORK/after.nft && nft -f $H/copy.nft; ok "the rules load" "[ $? = 0 ]"
 nft list chain inet fw4 forward | grep "flow add"
 
+if [ $PART = stress ]; then . $H/stress.sh; exit; fi
+
 echo "== 1 named and counted"
 fresh; detect; sleep 1
 ok "the detector has no root, network or files" "[ \$(awk '/^Uid/{print \$2}' /proc/$APP/status) != 0 ] && grep -q '^CapEff:.*0000000000000000' /proc/$APP/status && [ \$(nsenter -t $APP -n ls /sys/class/net 2>/dev/null | wc -l) -ge 0 ] && [ \$(readlink /proc/$APP/ns/net) != \$(readlink /proc/self/ns/net) ] && [ \$(readlink /proc/$APP/root) = $S ]"
@@ -62,6 +65,7 @@ watch_offload & visit 2 0; kill $!
 ok "connections are accelerated after their first packets" "[ \$(sort -n /run/offload | tail -1) -gt 0 ]"
 judge "all kinds, half of the TLS ones reset" 95
 grep VmRSS /proc/$APP/status
+ok "the detector can use few system calls" "grep -q '^Seccomp:.*2' /proc/$APP/status"
 PAGE=$($WORK/ucode/ucode -L $WORK/ucode -L $H/stub $H/page-call.uc $H/rpcd.uc $(ip netns exec home cat /sys/class/net/eth0/address)); echo "$PAGE"
 ok "the page gets the names of one device" "echo '$PAGE' | grep -q '\"youtube\": \[ \[ \"YouTube\"' && echo '$PAGE' | grep -q '\"same\": true, \"none\": 0, \"bad\": 0'"
 
@@ -74,7 +78,7 @@ fresh; (sleep 1; kill -STOP $APP) & visit 2 0; judge "detector hangs" any
 kill -CONT $APP; kill -9 $APP
 fresh; visit 2 0; judge "no detector" none
 
-echo "== 4 a new month"
+echo "== 4 a new month, and a gap of months"
 detect; fresh; visit 1 0; sleep 14
 before=$($WORK/bin/nlbw -c json -g mac -p $H/protocols)
 during=$($WORK/bin/nlbw -c json -g mac,layer7 -p $H/protocols)
@@ -87,6 +91,12 @@ APPS='YouTube|Steam|Discord'
 ok "it had applications while it was the current one" "echo \"\$during\" | grep -qE \"\$APPS\""
 ok "the old month has none, but has its traffic" "! grep -qE \"\$APPS\" /run/old.json && grep -q 192.168.26.2 /run/oldip.json"
 ok "its totals are the same" "[ \"\$before\" = \"\$(cat /run/oldmac.json)\" ]"
+
+visit 1 0; sleep 8
+kill $NLB; wait $NLB 2>/dev/null	# off for two months, with applications in the file it leaves
+last=$(date +%Y-%m-01); date -s "$(date -d '3 months' +%Y-%m-02)" >/dev/null; count; sleep 3
+$WORK/bin/nlbw -c json -g mac,layer7 -p $H/protocols -t $last >/run/gap.json
+ok "a month before a gap has none either" "grep -qE 'HTTPS|other' /run/gap.json && ! grep -qE \"\$APPS\" /run/gap.json"
 
 echo "== 5 switched off"
 kill $APP; nft delete table inet milkflint_apps; nft -f $WORK/before.nft

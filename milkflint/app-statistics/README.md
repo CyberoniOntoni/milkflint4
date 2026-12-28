@@ -13,7 +13,8 @@ Off by default. **Name applications** on the page Data Usage turns it on
 
 Without a name, or without the program, a connection is counted by its port.
 
-`run.sh` tests this in a virtual router with real TLS connections and recorded
+`run.sh` (`core`, or `stress` for a flood of new connections and a full
+database) tests this in a virtual router with real TLS connections and recorded
 QUIC ones, over IPv4 and IPv6. Its header lists what the folder needs. It uses
 software flow offloading, so it says nothing about the Flint 4's network chip,
 its Wi-Fi or its latency.
