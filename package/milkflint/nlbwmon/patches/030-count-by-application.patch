@@ -282,7 +282,7 @@ index 0000000..7514675
 +
 +#endif /* __APPS_H__ */
 diff --git a/database.c b/database.c
-index 7693673..2454422 100644
+index 7693673..34776c8 100644
 --- a/database.c
 +++ b/database.c
 @@ -37,6 +37,7 @@
@@ -293,10 +293,24 @@ index 7693673..2454422 100644
  
  
  struct dbhandle *gdbh = NULL;
-@@ -263,6 +264,18 @@ database_update(struct dbhandle *h, struct record *rec)
+@@ -263,6 +264,32 @@ database_update(struct dbhandle *h, struct record *rec)
  	return -ENOENT;
  }
  
++/* May a record of an application be counted as that? A full database
++ * overwrites its oldest rows, so the last fifth is not for new applications:
++ * their traffic is counted as its port then, and nothing is lost. */
++bool
++database_has_room(struct dbhandle *h, struct record *rec)
++{
++	struct record *ptr;
++
++	if (!h->limit || db_entries(h->db) < h->limit / 5 * 4)
++		return true;
++
++	return avl_find_element(&h->index, rec, ptr, node) != NULL;
++}
++
 +/* one connection less in a row, for a connection that moves to another row */
 +void
 +database_uncount(struct dbhandle *h, struct record *rec)
@@ -312,7 +326,7 @@ index 7693673..2454422 100644
  static int
  database_gzclose(gzFile gz)
  {
-@@ -605,15 +618,111 @@ database_cleanup(void)
+@@ -605,15 +632,112 @@ database_cleanup(void)
  	return -errno;
  }
  
@@ -377,9 +391,10 @@ index 7693673..2454422 100644
 +		if (!h)
 +			return;
 +
++		/* there may be a gap: a time when the router was off */
 +		if (database_load(h, opt.db.directory, timestamp)) {
 +			database_free(h);
-+			break;
++			continue;
 +		}
 +
 +		copy = database_without_apps(h);
@@ -426,18 +441,19 @@ index 7693673..2454422 100644
  		if (err)
  			return err;
 diff --git a/database.h b/database.h
-index 77ece00..173b223 100644
+index 77ece00..32aa5bd 100644
 --- a/database.h
 +++ b/database.h
-@@ -99,6 +99,7 @@ struct dbhandle * database_init(const struct interval *intv, bool prealloc,
+@@ -99,6 +99,8 @@ struct dbhandle * database_init(const struct interval *intv, bool prealloc,
  
  int database_insert(struct dbhandle *h, struct record *rec);
  int database_update(struct dbhandle *h, struct record *rec);
++bool database_has_room(struct dbhandle *h, struct record *rec);
 +void database_uncount(struct dbhandle *h, struct record *rec);
  
  void database_reorder(struct dbhandle *h, avl_tree_comp sort_fn,
                        void *sort_ptr);
-@@ -112,6 +113,7 @@ int database_load(struct dbhandle *h, const char *path, uint32_t timestamp);
+@@ -112,6 +114,7 @@ int database_load(struct dbhandle *h, const char *path, uint32_t timestamp);
  
  int database_archive(struct dbhandle *h);
  int database_cleanup(void);
@@ -446,7 +462,7 @@ index 77ece00..173b223 100644
  void database_free(struct dbhandle *h);
  
 diff --git a/nfnetlink.c b/nfnetlink.c
-index 489dee1..9d66c5a 100644
+index 489dee1..5f4fd70 100644
 --- a/nfnetlink.c
 +++ b/nfnetlink.c
 @@ -32,6 +32,7 @@
@@ -503,7 +519,7 @@ index 489dee1..9d66c5a 100644
  		if (!attr[CTA_TUPLE_ORIG] ||
  		    nla_parse_nested(tuple, CTA_TUPLE_MAX, attr[CTA_TUPLE_ORIG], ct_tuple_policy))
  			continue;
-@@ -277,6 +299,26 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
+@@ -277,6 +299,29 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
  
  		err = lookup_macaddr(r.family, &r.src_addr.in6, &r.src_mac.ea);
  
@@ -518,8 +534,11 @@ index 489dee1..9d66c5a 100644
 +			r.proto = APP_PROTO;
 +			r.dst_port = htobe16(app->app);
 +
++			if (!database_has_room(gdbh, &r)) {
++				r = port;
++			}
 +			/* it was counted as its port when it began */
-+			if (!app->counted) {
++			else if (!app->counted) {
 +				if (!allow_insert)
 +					database_uncount(gdbh, &port);
 +
