@@ -1,0 +1,8 @@
+table inet milkflint_apps
+delete table inet milkflint_apps
+table inet milkflint_apps {
+	chain forward {
+		type filter hook forward priority filter + 1; policy accept;
+		meta l4proto { tcp, udp } ct packets <= 16 log group 77 snaplen 4096 comment "MilkFlint: the first packets, for app statistics"
+	}
+}
