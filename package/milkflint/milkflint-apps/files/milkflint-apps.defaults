@@ -1,0 +1,7 @@
+# An upgrade that keeps the settings keeps the old list of users too, which may
+# not have the detector's.
+. /lib/functions.sh
+
+add_group_and_user milkflint-apps
+
+exit 0

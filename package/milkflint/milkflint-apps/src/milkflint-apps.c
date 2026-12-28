@@ -18,6 +18,7 @@
 #include <sched.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,8 +31,12 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/un.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
 #include <linux/netlink.h>
+#include <linux/seccomp.h>
 #include <linux/netfilter/nfnetlink.h>
 #include <linux/netfilter/nfnetlink_conntrack.h>
 #include <linux/netfilter/nfnetlink_log.h>
@@ -44,6 +49,7 @@
 #define COPY_BYTES 4096		/* two packets merged by GRO hold a TLS hello */
 #define BUCKETS 4096
 #define DONE 65536
+#define DONE_MS 60000		/* silent for so long: the id may be of a new connection */
 #define MAX_PENDING 1024
 
 /* as in nlbwmon's apps.h */
@@ -60,6 +66,8 @@ struct flow {
 	struct flow *older, *newer;	/* by last packet */
 	uint32_t id;
 	uint32_t packets;
+	uint32_t ports;			/* of both ends, and what they talk */
+	uint8_t proto, version;
 	uint64_t seen;
 	struct ndpi_flow_struct *ndpi;
 };
@@ -67,7 +75,7 @@ struct flow {
 static struct ndpi_detection_module_struct *ndpi;
 static struct flow *buckets[BUCKETS], *oldest, *newest;
 static unsigned int flows;
-static uint32_t done[DONE];
+static struct { uint32_t id, seen; } done[DONE];
 static struct app_msg pending[MAX_PENDING];
 static unsigned int n_pending;
 static const char *sock_name;
@@ -168,6 +176,18 @@ static unsigned int slot(uint32_t id, unsigned int n)
 	return (id * 2654435761u) >> 8 & (n - 1);
 }
 
+static void set_done(uint32_t id, uint64_t now)
+{
+	done[slot(id, DONE)].id = id;
+	done[slot(id, DONE)].seen = now;
+}
+
+static bool is_done(uint32_t id, uint64_t now)
+{
+	return done[slot(id, DONE)].id == id &&
+	       (uint32_t)now - done[slot(id, DONE)].seen < DONE_MS;
+}
+
 static void unlink_age(struct flow *f)
 {
 	*(f->older ? &f->older->newer : &oldest) = f->newer;
@@ -193,7 +213,7 @@ static void finish(struct flow *f, ndpi_protocol p)
 		printf("%u %s after %u\n", ntohl(f->id),
 		       app ? ndpi_get_proto_name(ndpi, app) : "-", f->packets);
 
-	done[slot(f->id, DONE)] = f->id;
+	set_done(f->id, f->seen);
 	while (*at != f)
 		at = &(*at)->next;
 	*at = f->next;
@@ -208,28 +228,31 @@ static void give_up(struct flow *f)
 	finish(f, ndpi_detection_giveup(ndpi, f->ndpi));
 }
 
-/* the packet, of which only the start may be here, says it is as long as this */
+/* The packet, of which only the start may be here, says it is as long as this.
+ * Only plain TCP and UDP: nDPI must see the same protocol as the kernel. */
 static bool fit_length(uint8_t *p, size_t len, uint8_t *proto, size_t *l4)
 {
 	if (len >= sizeof(struct iphdr) && p[0] >> 4 == 4) {
 		struct iphdr *h = (struct iphdr *)p;
 
+		if (h->ihl < 5 || ntohs(h->frag_off) & 0x3fff)
+			return false;
 		if (ntohs(h->tot_len) > len)
 			h->tot_len = htons(len);
 		*proto = h->protocol;
 		*l4 = h->ihl * 4;
-		return true;
-	}
-	if (len >= sizeof(struct ip6_hdr) && p[0] >> 4 == 6) {
+	} else if (len >= sizeof(struct ip6_hdr) && p[0] >> 4 == 6) {
 		struct ip6_hdr *h = (struct ip6_hdr *)p;
 
 		if (ntohs(h->ip6_plen) > len - sizeof(*h) || !h->ip6_plen)
 			h->ip6_plen = htons(len - sizeof(*h));
 		*proto = h->ip6_nxt;
 		*l4 = sizeof(*h);
-		return true;
+	} else {
+		return false;
 	}
-	return false;
+	return (*proto == IPPROTO_TCP && len >= *l4 + 20) ||
+	       (*proto == IPPROTO_UDP && len >= *l4 + 8);
 }
 
 static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now)
@@ -241,19 +264,26 @@ static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now
 	struct flow *f;
 	ndpi_protocol r;
 	uint8_t proto;
+	uint16_t port[2];
+	uint32_t ports;
 	size_t l4;
 
 	if (len > UINT16_MAX || !fit_length(p, len, &proto, &l4))
 		return;
-	if (done[slot(id, DONE)] == id)
+	if (is_done(id, now)) {
+		set_done(id, now);
 		return;
+	}
+
+	memcpy(port, p + l4, sizeof(port));
+	ports = (uint32_t)port[reply] << 16 | port[!reply];
 
 	for (f = buckets[slot(id, BUCKETS)]; f && f->id != id; f = f->next)
 		;
 	if (!f) {
 		/* a TCP connection that was there before: its start is gone */
-		if (proto == IPPROTO_TCP && (len < l4 + 14 || !(p[l4 + 13] & 0x02))) {
-			done[slot(id, DONE)] = id;
+		if (proto == IPPROTO_TCP && !(p[l4 + 13] & 0x02)) {
+			set_done(id, now);
 			return;
 		}
 		if (flows >= MAX_FLOWS)
@@ -268,10 +298,15 @@ static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now
 		}
 		memset(f->ndpi, 0, SIZEOF_FLOW_STRUCT);
 		f->id = id;
+		f->ports = ports;
+		f->proto = proto;
+		f->version = p[0] >> 4;
 		f->next = buckets[slot(id, BUCKETS)];
 		buckets[slot(id, BUCKETS)] = f;
 		flows++;
 	} else {
+		if (f->proto != proto || f->version != p[0] >> 4 || f->ports != ports)
+			return;
 		unlink_age(f);
 	}
 	link_newest(f);
@@ -448,6 +483,49 @@ static void give_up_rights(const char *dir, const char *user)
 	setrlimit(RLIMIT_DATA, &memory);
 }
 
+#if defined(__aarch64__)
+#define ARCH AUDIT_ARCH_AARCH64
+#elif defined(__x86_64__)
+#define ARCH AUDIT_ARCH_X86_64
+#endif
+
+/* From here on only what the main loop needs. Anything else is an error for
+ * the program, not its end. A kernel without this has the rest of the walls. */
+static void only_needed_calls(void)
+{
+#ifdef ARCH
+	static const int allowed[] = {
+		SYS_recvfrom, SYS_sendto, SYS_socket, SYS_connect, SYS_close, SYS_ppoll,
+#ifdef SYS_poll
+		SYS_poll,
+#endif
+		SYS_write, SYS_writev, SYS_clock_gettime, SYS_brk, SYS_mmap, SYS_munmap,
+		SYS_mremap, SYS_mprotect, SYS_madvise, SYS_futex, SYS_restart_syscall,
+		SYS_rt_sigreturn, SYS_rt_sigprocmask, SYS_getpid, SYS_gettid, SYS_tkill,
+		SYS_tgkill, SYS_exit, SYS_exit_group,
+	};
+	enum { N = sizeof(allowed) / sizeof(allowed[0]) };
+	struct sock_filter code[N + 7];
+	struct sock_fprog prog = { .filter = code };
+	unsigned int i, n = 0;
+
+#define LOAD(field) (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, field))
+#define IF(value, yes, no) (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, value, yes, no)
+#define RETURN(what) (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, what)
+	code[n++] = LOAD(arch);
+	code[n++] = IF(ARCH, 1, 0);
+	code[n++] = RETURN(SECCOMP_RET_KILL_PROCESS);
+	code[n++] = LOAD(nr);
+	for (i = 0; i < N; i++)
+		code[n++] = IF(allowed[i], N - i, 0);
+	code[n++] = RETURN(SECCOMP_RET_ERRNO | EPERM);
+	code[n++] = RETURN(SECCOMP_RET_ALLOW);
+	prog.len = n;
+	if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog, 0, 0))
+		fprintf(stderr, "milkflint-apps: no system call filter: %s\n", strerror(errno));
+#endif
+}
+
 /* The library's name, or the one people know. Parts of an application have
  * its name, so that the statistics have one line for it. */
 static const char *shown_name(uint16_t app)
@@ -558,6 +636,7 @@ int main(int argc, char **argv)
 	give_up_rights(dir, user);
 	sigaction(SIGTERM, &sa, NULL);
 	sigaction(SIGINT, &sa, NULL);
+	only_needed_calls();
 
 	while (!stop) {
 		int ready = poll(&pfd, 1, oldest || n_pending ? 500 : -1);

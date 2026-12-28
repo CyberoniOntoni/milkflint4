@@ -32,6 +32,8 @@ offload_after() {
 
 start_service() {
 	if ! is_on; then
+		# a reload does not stop the service first
+		stop_service
 		offload_after ''
 		/etc/init.d/nlbwmon running && /etc/init.d/nlbwmon reload
 		return 0

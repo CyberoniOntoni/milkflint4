@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=milkflint-apps
 PKG_VERSION:=6.1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 # nDPI is linked into the program: nothing else on the router uses it
 PKG_SOURCE:=nDPI-$(PKG_VERSION)-qubitowl.tar.gz
@@ -45,9 +45,10 @@ define Build/Compile
 endef
 
 define Package/milkflint-apps/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/usr/share/nlbwmon $(1)/usr/share/milkflint-apps
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/usr/share/nlbwmon $(1)/usr/share/milkflint-apps
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/milkflint-apps $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/milkflint-apps.init $(1)/etc/init.d/milkflint-apps
+	$(INSTALL_DATA) ./files/milkflint-apps.defaults $(1)/etc/uci-defaults/14_milkflint-apps
 	$(INSTALL_DATA) ./files/copy.nft $(1)/usr/share/milkflint-apps/
 	$(INSTALL_DATA) ./files/apps $(1)/usr/share/nlbwmon/protocols.apps
 endef
