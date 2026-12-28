@@ -12,6 +12,10 @@ set -e
 W=$(readlink -f "$1"); H=$(dirname "$(readlink -f "$0")")
 rm -rf "$W/tests" "$W/ird"; mkdir -p "$W/tests" "$W"/ird/{bin,n,proc,dev}
 cp "$H"/*.{py,sh} "$H/../../package/milkflint/milkflint-apps/files/copy.nft" "$W/tests/"
+cp -r "$H/stub" "$H/page-call.uc" "$W/tests/"
+# the page's plugin calls the installed programs
+sed "s#\`nlbw #\`$W/bin/nlbw -p $W/tests/protocols #; s#/usr/sbin/#$W/bin/#g" \
+	"$H/../../package/milkflint/milkflint-ui/files/features/data-statistics/rpcd.uc" >"$W/tests/rpcd.uc"
 grep -v '^#' "$W/protocols.txt" >"$W/tests/protocols"
 cp "$H/../../package/milkflint/milkflint-apps/files/apps" "$W/tests/protocols.apps"
 python3 -I "$H/replay-make.py" "$W/nDPI" "$W/udp.json" >/dev/null

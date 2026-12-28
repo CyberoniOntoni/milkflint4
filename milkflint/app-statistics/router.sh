@@ -62,6 +62,8 @@ watch_offload & visit 2 0; kill $!
 ok "connections are accelerated after their first packets" "[ \$(sort -n /run/offload | tail -1) -gt 0 ]"
 judge "all kinds, half of the TLS ones reset" 95
 grep VmRSS /proc/$APP/status
+PAGE=$($WORK/ucode/ucode -L $WORK/ucode -L $H/stub $H/page-call.uc $H/rpcd.uc $(ip netns exec home cat /sys/class/net/eth0/address)); echo "$PAGE"
+ok "the page gets the names of one device" "echo '$PAGE' | grep -q '\"youtube\": \[ \[ \"YouTube\"' && echo '$PAGE' | grep -q '\"same\": true, \"none\": 0, \"bad\": 0'"
 
 echo "== 2 the counter restarts while 62 connections are open"
 fresh; (sleep 6; kill $NLB) & visit 1 4 & V=$!; sleep 6.5; count; wait $V

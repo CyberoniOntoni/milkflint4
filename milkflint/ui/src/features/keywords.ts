@@ -39,7 +39,7 @@ export const keywords: Partial<Readonly<Record<FeatureId, string>>> = {
   tailscale: 'tailscale tailnet vpn wireguard login remote mesh subnet',
   cloudflared: 'cloudflare tunnel cloudflared argo zero trust token remote access expose cgnat',
   'test-bench': 'test speed devices together benchmark',
-  'data-statistics': 'bandwidth usage traffic data totals nlbwmon history 24 hours',
+  'data-statistics': 'bandwidth usage traffic data totals nlbwmon history 24 hours applications apps dpi',
   sqm: 'qos sqm cake bufferbloat shaping latency speed limit',
   firewall: 'rules ports zones nat block forward allow drop reject preview exposure',
   'firewall-log': 'firewall log dropped blocked probes wan watch geoip country flag abuseipdb',

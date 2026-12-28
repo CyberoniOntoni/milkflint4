@@ -1,7 +1,7 @@
 # App statistics: the core and its test
 
-Off by default. `uci set milkflint.datastats.apps=1`, commit and a reload of
-`milkflint-apps` turn it on. There is no page for it yet.
+Off by default. **Name applications** on the page Data Usage turns it on
+(`milkflint.datastats.apps`).
 
 1. firewall4 offloads a connection after 16 packets (`flow_offloading_after`).
 2. The table `milkflint_apps` copies those packets to a netlink log group. The

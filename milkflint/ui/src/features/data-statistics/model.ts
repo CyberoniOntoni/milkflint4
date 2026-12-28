@@ -28,6 +28,19 @@ export function shownRows(
   );
 }
 
+/** Web traffic that no application was found for: by its port it is one of these. */
+const WEB = new Set(['HTTPS', 'QUIC', 'HTTP']);
+export const OTHER_WEB = 'Other web';
+
+/** The rows by application while applications are named: web traffic without a name is one row, busiest first. */
+export function namedRows(rows: readonly UsageRow[]): UsageRow[] {
+  const web = rows.filter((r) => WEB.has(r.key));
+  if (web.length === 0) return [...rows];
+  const conns = web.reduce((n, r) => n + r.conns, 0);
+  const rest = rows.filter((r) => !WEB.has(r.key));
+  return [...rest, { key: OTHER_WEB, ip: undefined, conns, ...totals(web) }].sort((a, b) => b.rx + b.tx - (a.rx + a.tx));
+}
+
 export function totals(rows: readonly UsageRow[]): { rx: number; tx: number } {
   return rows.reduce((t, r) => ({ rx: t.rx + r.rx, tx: t.tx + r.tx }), { rx: 0, tx: 0 });
 }
