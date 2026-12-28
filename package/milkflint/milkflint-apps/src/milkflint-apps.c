@@ -448,6 +448,68 @@ static void give_up_rights(const char *dir, const char *user)
 	setrlimit(RLIMIT_DATA, &memory);
 }
 
+/* The library's name, or the one people know. Parts of an application have
+ * its name, so that the statistics have one line for it. */
+static const char *shown_name(uint16_t app)
+{
+	static const char *const names[][2] = {
+		{ "AWS_API_Gateway", "Amazon AWS" }, { "AWS_Cloudfront", "Amazon AWS" },
+		{ "AWS_Cognito", "Amazon AWS" }, { "AWS_DynamoDB", "Amazon AWS" },
+		{ "AWS_EC2", "Amazon AWS" }, { "AWS_EMR", "Amazon AWS" },
+		{ "AWS_Kinesis", "Amazon AWS" }, { "AWS_S3", "Amazon AWS" },
+		{ "AmazonAWS", "Amazon AWS" }, { "AmazonAlexa", "Amazon Alexa" },
+		{ "AmazonVideo", "Prime Video" }, { "AmongUs", "Among Us" },
+		{ "AppleSiri", "Siri" }, { "AppleStore", "App Store" },
+		{ "AppleTVPlus", "Apple TV+" }, { "AppleiCloud", "iCloud" },
+		{ "AppleiTunes", "iTunes" }, { "ApplePush", "Apple push messages" },
+		{ "CharacterAI", "Character.AI" }, { "CloudflareWarp", "Cloudflare WARP" },
+		{ "CoD_Mobile", "Call of Duty: Mobile" }, { "DiscordCall", "Discord" },
+		{ "DisneyPlus", "Disney+" }, { "DoH_DoT", "Encrypted DNS" },
+		{ "Dota2", "Dota 2" }, { "ElectronicArts", "Electronic Arts" },
+		{ "EpicGames", "Epic Games" }, { "Espn", "ESPN" },
+		{ "FacebookMessenger", "Messenger" }, { "FacebookVoip", "Messenger" },
+		{ "FbookReelStory", "Facebook" }, { "FreeFire", "Free Fire" },
+		{ "GMail", "Gmail" }, { "GeForceNow", "GeForce NOW" },
+		{ "GenshinImpact", "Genshin Impact" }, { "Github", "GitHub" },
+		{ "GithubActions", "GitHub" }, { "GithubCopilot", "GitHub Copilot" },
+		{ "GithubPackages", "GitHub" }, { "GoogleCall", "Google Meet" },
+		{ "GoogleChat", "Google Chat" }, { "GoogleClassroom", "Google Classroom" },
+		{ "GoogleCloud", "Google Cloud" }, { "GoogleDocs", "Google Docs" },
+		{ "GoogleDrive", "Google Drive" }, { "GoogleMaps", "Google Maps" },
+		{ "GoogleMeet", "Google Meet" }, { "GoogleServices", "Google" },
+		{ "GuildWars2", "Guild Wars 2" }, { "HBO", "HBO Max" },
+		{ "Heroes_of_the_Storm", "Heroes of the Storm" },
+		{ "IHeartRadio", "iHeartRadio" }, { "KakaoTalk_Voice", "KakaoTalk" },
+		{ "LineCall", "Line" }, { "LoLWildRift", "LoL: Wild Rift" },
+		{ "MS_OneDrive", "OneDrive" }, { "Microsoft365", "Microsoft 365" },
+		{ "NetEaseGames", "NetEase Games" }, { "NetFlix", "Netflix" },
+		{ "OperaVPN", "Opera VPN" }, { "ParamountPlus", "Paramount+" },
+		{ "PathofExile", "Path of Exile" }, { "PlayStore", "Google Play" },
+		{ "Playstation", "PlayStation" }, { "ProtonVPN", "Proton VPN" },
+		{ "RiotGames", "Riot Games" }, { "RockstarGames", "Rockstar Games" },
+		{ "SignalVoip", "Signal" }, { "SiriusXMRadio", "SiriusXM" },
+		{ "SnapchatCall", "Snapchat" }, { "Source_Engine", "Valve games" },
+		{ "SteamDatagramRelay", "Steam" }, { "SurfShark", "Surfshark" },
+		{ "TES_Online", "Elder Scrolls Online" }, { "TeamsCall", "Microsoft Teams" },
+		{ "Teams", "Microsoft Teams" }, { "TelegramVoip", "Telegram" },
+		{ "TencentGames", "Tencent Games" }, { "TeslaServices", "Tesla" },
+		{ "TuneIn", "TuneIn Radio" }, { "Twitter", "X (Twitter)" },
+		{ "UBNTAC2", "Ubiquity" }, { "ViberVoip", "Viber" },
+		{ "WhatsAppCall", "WhatsApp" }, { "WhatsAppFiles", "WhatsApp" },
+		{ "WindowsUpdate", "Windows Update" },
+		{ "WorldOfWarcraft", "World of Warcraft" },
+		{ "YouTubeKids", "YouTube" }, { "YouTubeUpload", "YouTube" },
+		{ "iCloudPrivateRelay", "iCloud Private Relay" },
+	};
+	const char *name = ndpi_get_proto_name(ndpi, app);
+	unsigned int i;
+
+	for (i = 0; name && i < sizeof(names) / sizeof(names[0]); i++)
+		if (!strcmp(names[i][0], name))
+			return names[i][1];
+	return name;
+}
+
 static int list_apps(void)
 {
 	unsigned int i, n;
@@ -455,7 +517,7 @@ static int list_apps(void)
 	start_ndpi();
 	n = ndpi_get_num_protocols(ndpi);
 	for (i = 1; i < n; i++) {
-		const char *name = ndpi_get_proto_name(ndpi, i);
+		const char *name = shown_name(i);
 
 		/* nlbwmon's names have up to 31 characters */
 		if (name && *name && !is_carrier(i))

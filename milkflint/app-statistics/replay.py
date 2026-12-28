@@ -6,7 +6,7 @@ HERE = os.environ["WORK"]
 UDP = json.load(open(f"{HERE}/udp.json"))
 # server name, what the detector should call it ("" for no application)
 TLS = [("www.youtube.com", "YouTube"), ("discord.com", "Discord"), ("store.steampowered.com", "Steam"),
-       ("www.netflix.com", "NetFlix"), ("open.spotify.com", "Spotify"), ("www.twitch.tv", "Twitch"),
+       ("www.netflix.com", "Netflix"), ("open.spotify.com", "Spotify"), ("www.twitch.tv", "Twitch"),
        ("www.example.org", "")]
 SIZES = [300, 40_000, 1_500_000]
 SERVERS = ["10.11.12.2", "2001:db8:ffff::2"]

@@ -8,10 +8,10 @@ import collections, json, os, socket, struct, subprocess, sys
 # file, client port, what the detector should call it
 WANT = [
     ("youtube_quic.pcap", 56074, "YouTube"), ("quic.pcap", 35236, "YouTube"),
-    ("quic.pcap", 57833, "GMail"), ("quic_q46_b.pcap", 45530, "YouTubeUpload"),
-    ("quic-mvfst-27.pcapng", 35957, "Facebook"), ("quic-27.pcap", 64229, "PlayStore"),
-    ("quic_t51.pcap", 55356, "Google"), ("quic-mvfst-exp.pcap", 57587, "FbookReelStory"),
-    ("sites2.pcapng", 55131, "HBO"), ("google_meet.pcapng", 59369, "GoogleMeet"),
+    ("quic.pcap", 57833, "Gmail"), ("quic_q46_b.pcap", 45530, "YouTube"),
+    ("quic-mvfst-27.pcapng", 35957, "Facebook"), ("quic-27.pcap", 64229, "Google Play"),
+    ("quic_t51.pcap", 55356, "Google"), ("quic-mvfst-exp.pcap", 57587, "Facebook"),
+    ("sites2.pcapng", 55131, "HBO Max"), ("google_meet.pcapng", 59369, "Google Meet"),
 ]
 
 

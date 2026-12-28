@@ -25,21 +25,21 @@
 255	27	COAP
 255	28	VMware
 255	29	SMTPS
-255	31	UBNTAC2
+255	31	Ubiquity
 255	32	BFCP
 255	33	YandexMail
 255	34	YandexMusic
 255	35	Gnutella
 255	36	eDonkey
 255	37	BitTorrent
-255	38	TeamsCall
+255	38	Microsoft Teams
 255	39	Signal
 255	40	Memcached
 255	41	SMBv23
 255	42	Mining
 255	43	NestLogSink
 255	44	Modbus
-255	45	WhatsAppCall
+255	45	WhatsApp
 255	46	DataSaver
 255	47	Xbox
 255	48	QQ
@@ -63,14 +63,14 @@
 255	66	MerakiCloud
 255	67	Jabber
 255	68	Nats
-255	69	AmongUs
+255	69	Among Us
 255	70	Yahoo
-255	71	DisneyPlus
+255	71	Disney+
 255	72	HART-IP
 255	73	VRRP
 255	74	Steam
 255	75	MELSEC
-255	76	WorldOfWarcraft
+255	76	World of Warcraft
 255	77	Telnet
 255	78	STUN
 255	79	IPSec
@@ -102,8 +102,8 @@
 255	106	Dofus
 255	107	Blacknut
 255	108	Boosteroid
-255	109	GuildWars2
-255	110	AmazonAlexa
+255	109	Guild Wars 2
+255	110	Amazon Alexa
 255	111	Kerberos
 255	112	LDAP
 255	113	Nexon
@@ -113,10 +113,10 @@
 255	117	ESP
 255	118	Slack
 255	119	Facebook
-255	120	Twitter
+255	120	X (Twitter)
 255	121	Dropbox
-255	122	GMail
-255	123	GoogleMaps
+255	122	Gmail
+255	123	Google Maps
 255	124	YouTube
 255	125	Mozilla
 255	126	Google
@@ -124,21 +124,21 @@
 255	128	NetFlow
 255	129	sFlow
 255	132	Citrix
-255	133	NetFlix
+255	133	Netflix
 255	134	LastFM
 255	135	Waze
-255	136	YouTubeUpload
+255	136	YouTube
 255	137	Hulu
 255	138	CHECKMK
 255	139	AJP
 255	140	Apple
 255	141	Webex
 255	142	WhatsApp
-255	143	AppleiCloud
+255	143	iCloud
 255	144	Viber
-255	145	AppleiTunes
+255	145	iTunes
 255	146	Radius
-255	147	WindowsUpdate
+255	147	Windows Update
 255	148	TeamViewer
 255	149	EthernetGlobalData
 255	150	HCL_Notes
@@ -148,7 +148,7 @@
 255	154	LLMNR
 255	155	TocaBoca
 255	156	Spotify
-255	157	FacebookMessenger
+255	157	Messenger
 255	158	H323
 255	159	OpenVPN
 255	160	NOE
@@ -177,23 +177,23 @@
 255	183	Pinterest
 255	184	OSPF
 255	185	Telegram
-255	186	CoD_Mobile
+255	186	Call of Duty: Mobile
 255	187	Pandora
 255	189	Zoom
 255	190	EAQ
 255	191	Ookla
 255	192	AMQP
 255	193	KakaoTalk
-255	194	KakaoTalk_Voice
+255	194	KakaoTalk
 255	195	Twitch
-255	196	DoH_DoT
+255	196	Encrypted DNS
 255	197	WeChat
 255	198	MPEG_TS
 255	199	Snapchat
 255	200	Sina
-255	201	GoogleMeet
+255	201	Google Meet
 255	202	IFLIX
-255	203	Github
+255	203	GitHub
 255	204	BJNP
 255	205	Reddit
 255	206	WireGuard
@@ -207,32 +207,32 @@
 255	214	Teredo
 255	215	HotspotShield
 255	216	IMO
-255	217	GoogleDrive
+255	217	Google Drive
 255	218	OCS
-255	219	Microsoft365
+255	219	Microsoft 365
 255	220	Cloudflare
-255	221	MS_OneDrive
+255	221	OneDrive
 255	222	MQTT
 255	223	RX
-255	224	AppleStore
+255	224	App Store
 255	225	OpenDNS
 255	226	Git
 255	227	DRDA
-255	228	PlayStore
+255	228	Google Play
 255	229	SOMEIP
 255	230	FIX
-255	231	Playstation
+255	231	PlayStation
 255	232	Pastebin
 255	233	LinkedIn
 255	234	SoundCloud
-255	235	SteamDatagramRelay
+255	235	Steam
 255	236	LISP
 255	237	Diameter
-255	238	ApplePush
-255	239	GoogleServices
-255	240	AmazonVideo
-255	241	GoogleDocs
-255	242	WhatsAppFiles
+255	238	Apple push messages
+255	239	Google
+255	240	Prime Video
+255	241	Google Docs
+255	242	WhatsApp
 255	243	TargusDataspeed
 255	244	DNP3
 255	245	IEC60870
@@ -240,14 +240,14 @@
 255	247	CAPWAP
 255	248	Zabbix
 255	249	S7Comm
-255	250	Teams
+255	250	Microsoft Teams
 255	251	WebSocket
 255	252	AnyDesk
 255	253	SOAP
-255	254	AppleSiri
-255	255	SnapchatCall
+255	254	Siri
+255	255	Snapchat
 255	256	HP_VIRTGRP
-255	257	GenshinImpact
+255	257	Genshin Impact
 255	258	Activision
 255	259	FortiClient
 255	260	Z3950
@@ -255,11 +255,11 @@
 255	262	GitLab
 255	263	AVASTSecureDNS
 255	264	Cassandra
-255	265	AmazonAWS
+255	265	Amazon AWS
 255	266	Salesforce
 255	267	Vimeo
-255	268	FacebookVoip
-255	269	SignalVoip
+255	268	Messenger
+255	269	Signal
 255	270	Fuze
 255	271	GTP_U
 255	272	GTP_C
@@ -267,14 +267,14 @@
 255	274	Alibaba
 255	275	Crashlytics
 255	276	Azure
-255	277	iCloudPrivateRelay
+255	277	iCloud Private Relay
 255	278	EthernetIP
 255	279	Badoo
 255	280	AccuWeather
-255	281	GoogleClassroom
+255	281	Google Classroom
 255	282	HSRP
 255	283	Cybersec
-255	284	GoogleCloud
+255	284	Google Cloud
 255	285	Tencent
 255	286	RakNet
 255	287	Xiaomi
@@ -290,9 +290,9 @@
 255	297	IP_PIM
 255	298	collectd
 255	299	TunnelBear
-255	300	CloudflareWarp
+255	300	Cloudflare WARP
 255	301	i3D
-255	302	RiotGames
+255	302	Riot Games
 255	303	Psiphon
 255	304	UltraSurf
 255	305	Threema
@@ -306,35 +306,35 @@
 255	313	Syncthing
 255	314	CryNetwork
 255	315	Line
-255	316	LineCall
-255	317	AppleTVPlus
+255	316	Line
+255	317	Apple TV+
 255	318	DirecTV
-255	319	HBO
+255	319	HBO Max
 255	320	Vudu
 255	321	Showtime
 255	322	Dailymotion
 255	323	Livestream
 255	324	Tencentvideo
-255	325	IHeartRadio
+255	325	iHeartRadio
 255	326	Tidal
-255	327	TuneIn
-255	328	SiriusXMRadio
+255	327	TuneIn Radio
+255	328	SiriusXM
 255	329	Munin
 255	330	Elasticsearch
 255	331	TuyaLP
 255	332	TPLINK_SHP
-255	333	Source_Engine
+255	333	Valve games
 255	334	BACnet
 255	335	OICQ
-255	336	Heroes_of_the_Storm
-255	337	FbookReelStory
+255	336	Heroes of the Storm
+255	337	Facebook
 255	338	SRTP
-255	339	OperaVPN
-255	340	EpicGames
-255	341	GeForceNow
+255	339	Opera VPN
+255	340	Epic Games
+255	341	GeForce NOW
 255	342	Nvidia
 255	343	BITCOIN
-255	344	ProtonVPN
+255	344	Proton VPN
 255	345	Thrift
 255	346	Roblox
 255	347	Service_Location_Protocol
@@ -344,9 +344,9 @@
 255	352	Controller_Area_Network
 255	353	Protobuf
 255	354	ETHEREUM
-255	355	TelegramVoip
+255	355	Telegram
 255	356	SinaWeibo
-255	357	TeslaServices
+255	357	Tesla
 255	358	PTPv2
 255	359	RTPS
 255	360	OPC-UA
@@ -371,39 +371,39 @@
 255	379	IEC62056
 255	380	HL7
 255	381	Ceph
-255	382	GoogleChat
+255	382	Google Chat
 255	383	Roughtime
 255	384	PrivateInternetAccess
 255	385	KCP
-255	386	Dota2
+255	386	Dota 2
 255	387	Mumble
 255	388	Yojimbo
-255	389	ElectronicArts
+255	389	Electronic Arts
 255	390	STOMP
 255	391	Radmin
 255	392	Raft
 255	393	CIP
 255	394	Gearman
-255	395	TencentGames
+255	395	Tencent Games
 255	396	GaijinEntertainment
 255	397	ANSI_C1222
 255	398	Huawei
 255	399	HuaweiCloud
 255	400	DLEP
 255	401	BFD
-255	402	NetEaseGames
-255	403	PathofExile
-255	404	GoogleCall
+255	402	NetEase Games
+255	403	Path of Exile
+255	404	Google Meet
 255	405	PFCP
 255	406	FLUTE
-255	407	LoLWildRift
-255	408	TES_Online
+255	407	LoL: Wild Rift
+255	408	Elder Scrolls Online
 255	409	LDP
 255	410	KNXnet_IP
 255	411	Bluesky
 255	412	Mastodon
 255	413	Threads
-255	414	ViberVoip
+255	414	Viber
 255	415	ZUG
 255	416	JRMI
 255	417	RipeAtlas
@@ -416,7 +416,7 @@
 255	424	TRDP
 255	425	Lustre
 255	426	NordVPN
-255	427	SurfShark
+255	427	Surfshark
 255	428	CactusVPN
 255	429	Windscribe
 255	430	Sonos
@@ -428,7 +428,7 @@
 255	436	Taobao
 255	437	Mikrotik
 255	438	DICOM
-255	439	ParamountPlus
+255	439	Paramount+
 255	440	YandexAlice
 255	441	Vivox
 255	442	DigitalOcean
@@ -438,7 +438,7 @@
 255	446	Rumble
 255	447	Ubiquity
 255	448	MSDO
-255	449	RockstarGames
+255	449	Rockstar Games
 255	450	Kick
 255	451	Hamachi
 255	452	GLBP
@@ -447,22 +447,22 @@
 255	455	TriStation
 255	456	SamsungSDP
 255	457	Matter
-255	458	AWS_Cognito
-255	459	AWS_API_Gateway
-255	460	AWS_Kinesis
-255	461	AWS_EC2
-255	462	AWS_EMR
-255	463	AWS_S3
-255	464	AWS_Cloudfront
-255	465	AWS_DynamoDB
-255	466	Espn
+255	458	Amazon AWS
+255	459	Amazon AWS
+255	460	Amazon AWS
+255	461	Amazon AWS
+255	462	Amazon AWS
+255	463	Amazon AWS
+255	464	Amazon AWS
+255	465	Amazon AWS
+255	466	ESPN
 255	467	Akamai
 255	468	JSON
 255	469	MessagePack
-255	470	GithubCopilot
-255	471	GithubPackages
-255	472	GithubActions
-255	473	YouTubeKids
+255	470	GitHub Copilot
+255	471	GitHub
+255	472	GitHub
+255	473	YouTube
 255	474	SimpleBinaryEncoding
 255	475	Iris
 255	476	libp2p
@@ -478,10 +478,10 @@
 255	486	ProtonMeet
 255	487	Yggdrasil
 255	488	Nebula
-255	489	DiscordCall
-255	490	FreeFire
+255	489	Discord
+255	490	Free Fire
 255	491	Kik
-255	492	CharacterAI
+255	492	Character.AI
 255	493	DuckDuckGo
 255	494	Peacock
 255	495	Supercell
