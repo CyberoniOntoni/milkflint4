@@ -391,14 +391,15 @@ export function DataStatisticsPage(): ReactElement {
   const names = usePoll(loadNames, 60_000).data ?? new Map<string, string>();
   const routerIps = usePoll(loadRouterIps, 300_000).data;
   const [period, setPeriod] = useState('');
-  const [picked, setView] = useState<View>();
+  const [picked, setPicked] = useState<{ view: View; one: string | undefined }>();
   const [hours, setHours] = useState<HistoryHours>(24);
   const settings = useLoad(loadSettings);
   const [edit, setEdit] = useState<Form>();
   const one = macFromPath(useSubPath());
   const apps = periods.data?.apps;
   const appsOn = apps?.installed === true && apps.enabled;
-  const view = picked ?? (one !== undefined && appsOn ? 'apps' : 'devices');
+  // a choice is for the page it was made on: all devices, or this one
+  const view = picked !== undefined && picked.one === one ? picked.view : one !== undefined && appsOn ? 'apps' : 'devices';
   const usage = usePoll(
     () => (view === 'devices' ? getUsage(period, 'mac') : getUsage(period, 'layer7', one)),
     30_000,
@@ -517,7 +518,9 @@ export function DataStatisticsPage(): ReactElement {
                       { value: 'devices', label: 'Devices' },
                       { value: 'apps', label: 'Applications' },
                     ]}
-                    onChange={setView}
+                    onChange={(v) => {
+                      setPicked({ view: v, one });
+                    }}
                   />
                 }
               />
@@ -599,8 +602,9 @@ export function DataStatisticsPage(): ReactElement {
                     ['milkflint.datastats.apps', 'firewall.@defaults[0].flow_offloading_after'],
                     <>
                       <p>
-                        The router reads copies of the first 16 packets of each new connection, then hands the connection to
-                        hardware acceleration as usual. It stores totals only: no sites, and nothing of what was sent.
+                        The router reads copies of the first packets of each connection, and of the few packets of nearly silent
+                        ones. After 16 packets, hardware acceleration takes over as usual. The router stores totals only: no
+                        sites, and nothing of what was sent.
                       </p>
                       <p>Encrypted connections do not always tell their application, and some names can be wrong.</p>
                     </>,

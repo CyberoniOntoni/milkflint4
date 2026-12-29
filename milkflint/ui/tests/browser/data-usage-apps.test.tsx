@@ -117,8 +117,8 @@ test.each([375, 1280])('on: names, one row for other web, and a device opens on 
   expect(shown('Netflix')).toBe(1);
   expect(shown('HTTPS')).toBe(0);
 
-  await cleanup();
-  await draw();
+  // a choice made on this page is not one for the page of a device
+  await page.getByText('Devices', { exact: true }).click();
   await expect.poll(() => shown('Living room TV')).toBe(1);
   const link = page
     .getByRole('link', { name: 'Living room TV' })
