@@ -282,7 +282,7 @@ index 0000000..7514675
 +
 +#endif /* __APPS_H__ */
 diff --git a/database.c b/database.c
-index 7693673..34776c8 100644
+index 7693673..3992371 100644
 --- a/database.c
 +++ b/database.c
 @@ -37,6 +37,7 @@
@@ -293,10 +293,17 @@ index 7693673..34776c8 100644
  
  
  struct dbhandle *gdbh = NULL;
-@@ -263,6 +264,32 @@ database_update(struct dbhandle *h, struct record *rec)
+@@ -263,6 +264,39 @@ database_update(struct dbhandle *h, struct record *rec)
  	return -ENOENT;
  }
  
++/* no row can be added without losing another */
++bool
++database_is_full(struct dbhandle *h)
++{
++	return h->limit && db_entries(h->db) >= h->limit;
++}
++
 +/* May a record of an application be counted as that? A full database
 + * overwrites its oldest rows, so the last fifth is not for new applications:
 + * their traffic is counted as its port then, and nothing is lost. */
@@ -326,7 +333,7 @@ index 7693673..34776c8 100644
  static int
  database_gzclose(gzFile gz)
  {
-@@ -605,15 +632,112 @@ database_cleanup(void)
+@@ -605,15 +639,145 @@ database_cleanup(void)
  	return -errno;
  }
  
@@ -372,32 +379,70 @@ index 7693673..34776c8 100644
 +	return copy;
 +}
 +
-+/* The same for the files of earlier periods, for a period that ended while
-+ * nlbwmon was not running. A file is replaced in one step. */
++/* The same for the database in use, when names are not wanted any more. */
++void
++database_drop_apps(struct dbhandle **h)
++{
++	struct dbhandle *copy = database_without_apps(*h);
++
++	if (!copy)
++		return;
++
++	copy->limit = (*h)->limit;
++	database_free(*h);
++	*h = copy;
++}
++
++/* The same for the files of all other periods: one can have ended while
++ * nlbwmon was not running, or because the interval was changed. A file is
++ * replaced in one step. */
 +void
 +database_forget_apps(void)
 +{
++	uint32_t timestamp, current = interval_timestamp(&opt.archive_interval, 0);
 +	struct dbhandle *h, *copy;
-+	char dir[200], from[256], to[256];
-+	uint32_t timestamp;
-+	int i;
++	char dir[200], from[520], to[520];
++	struct dirent *entry;
++	struct stat s;
++	bool gz;
++	char *e;
++	DIR *d;
++	int err;
++
++	d = opendir(opt.db.directory);
++
++	if (!d)
++		return;
 +
 +	snprintf(dir, sizeof(dir), "%s/.new", opt.db.directory);
 +
-+	for (i = 1; i <= 120; i++) {
-+		timestamp = interval_timestamp(&opt.archive_interval, -i);
++	while ((entry = readdir(d)) != NULL) {
++		timestamp = strtoul(entry->d_name, &e, 10);
++		gz = !strcmp(e, ".db.gz");
++
++		if (e == entry->d_name || (!gz && strcmp(e, ".db")))
++			continue;
++
++		if (timestamp < 20000101 || timestamp == current)
++			continue;
++
++		snprintf(from, sizeof(from), "%s/%s", dir, entry->d_name);
++		snprintf(to, sizeof(to), "%s/%s", opt.db.directory, entry->d_name);
++
++		if (stat(to, &s) || !S_ISREG(s.st_mode))
++			continue;
++
 +		h = database_init(&opt.archive_interval, false, 0);
 +
 +		if (!h)
-+			return;
++			break;
 +
-+		/* there may be a gap: a time when the router was off */
-+		if (database_load(h, opt.db.directory, timestamp)) {
-+			database_free(h);
-+			continue;
-+		}
++		if (gz)
++			err = database_restore_gzip(h, to, timestamp);
++		else
++			err = database_restore_mmap(h, to, timestamp, s.st_size);
 +
-+		copy = database_without_apps(h);
++		copy = err ? NULL : database_without_apps(h);
 +		database_free(h);
 +
 +		if (!copy)
@@ -406,19 +451,14 @@ index 7693673..34776c8 100644
 +		copy->pristine = false;
 +		mkdir(dir, 0750);
 +
-+		if (!database_save(copy, dir, timestamp, opt.db.compress)) {
-+			snprintf(from, sizeof(from), "%s/%u.db%s", dir, timestamp,
-+			         opt.db.compress ? ".gz" : "");
-+			snprintf(to, sizeof(to), "%s/%u.db%s", opt.db.directory,
-+			         timestamp, opt.db.compress ? ".gz" : "");
-+
-+			if (rename(from, to))
-+				unlink(from);
-+		}
++		if (!database_save(copy, dir, timestamp, gz) && rename(from, to))
++			unlink(from);
 +
 +		rmdir(dir);
 +		database_free(copy);
 +	}
++
++	closedir(d);
 +}
 +
  int
@@ -441,28 +481,30 @@ index 7693673..34776c8 100644
  		if (err)
  			return err;
 diff --git a/database.h b/database.h
-index 77ece00..32aa5bd 100644
+index 77ece00..8572873 100644
 --- a/database.h
 +++ b/database.h
-@@ -99,6 +99,8 @@ struct dbhandle * database_init(const struct interval *intv, bool prealloc,
+@@ -99,6 +99,9 @@ struct dbhandle * database_init(const struct interval *intv, bool prealloc,
  
  int database_insert(struct dbhandle *h, struct record *rec);
  int database_update(struct dbhandle *h, struct record *rec);
++bool database_is_full(struct dbhandle *h);
 +bool database_has_room(struct dbhandle *h, struct record *rec);
 +void database_uncount(struct dbhandle *h, struct record *rec);
  
  void database_reorder(struct dbhandle *h, avl_tree_comp sort_fn,
                        void *sort_ptr);
-@@ -112,6 +114,7 @@ int database_load(struct dbhandle *h, const char *path, uint32_t timestamp);
+@@ -112,6 +115,8 @@ int database_load(struct dbhandle *h, const char *path, uint32_t timestamp);
  
  int database_archive(struct dbhandle *h);
  int database_cleanup(void);
++void database_drop_apps(struct dbhandle **h);
 +void database_forget_apps(void);
  
  void database_free(struct dbhandle *h);
  
 diff --git a/nfnetlink.c b/nfnetlink.c
-index 489dee1..5f4fd70 100644
+index 489dee1..5544b9c 100644
 --- a/nfnetlink.c
 +++ b/nfnetlink.c
 @@ -32,6 +32,7 @@
@@ -473,17 +515,19 @@ index 489dee1..5f4fd70 100644
  
  
  static uint32_t n_pending_inserts = 0;
-@@ -78,7 +79,8 @@ struct delayed_record {
+@@ -78,7 +79,10 @@ struct delayed_record {
  static void
  database_insert_immediately(struct record *r)
  {
 -	if (r->count != 0)
-+	/* traffic is never dropped because its row is not there yet */
-+	if (r->count != 0 || r->in_bytes != 0 || r->out_bytes != 0)
++	/* traffic is not dropped because its row is not there yet, unless its
++	 * new row would overwrite another */
++	if (r->count != 0 ||
++	    ((r->in_bytes != 0 || r->out_bytes != 0) && !database_is_full(gdbh)))
  		database_insert(gdbh, r);
  	else
  		database_update(gdbh, r);
-@@ -187,7 +189,9 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
+@@ -187,7 +191,9 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
  	static struct nlattr *tuple[CTA_TUPLE_MAX + 1];
  	static struct nlattr *counters[CTA_COUNTERS_MAX + 1];
  
@@ -494,7 +538,7 @@ index 489dee1..5f4fd70 100644
  	struct in6_addr orig_saddr, orig_daddr, reply_saddr, reply_daddr;
  
  	uint64_t orig_pkts, orig_bytes, reply_pkts, reply_bytes;
-@@ -210,6 +214,24 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
+@@ -210,6 +216,24 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
  				      genlmsg_attrlen(gnlh, 0), NULL))
  			continue;
  
@@ -519,7 +563,7 @@ index 489dee1..5f4fd70 100644
  		if (!attr[CTA_TUPLE_ORIG] ||
  		    nla_parse_nested(tuple, CTA_TUPLE_MAX, attr[CTA_TUPLE_ORIG], ct_tuple_policy))
  			continue;
-@@ -277,6 +299,29 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
+@@ -277,6 +301,29 @@ parse_event(void *reply, int len, bool allow_insert, bool update_mac)
  
  		err = lookup_macaddr(r.family, &r.src_addr.in6, &r.src_mac.ea);
  
@@ -550,7 +594,7 @@ index 489dee1..5f4fd70 100644
  			database_insert_delayed(&r);
  		else
 diff --git a/nlbwmon.c b/nlbwmon.c
-index 27eacba..a4e5e60 100644
+index 27eacba..49cbfcb 100644
 --- a/nlbwmon.c
 +++ b/nlbwmon.c
 @@ -51,6 +51,7 @@
@@ -599,7 +643,17 @@ index 27eacba..a4e5e60 100644
  
  	gdbh = database_init(&opt.archive_interval, opt.db.prealloc, opt.db.limit);
  
-@@ -350,6 +358,15 @@ server_main(int argc, char **argv)
+@@ -334,6 +342,9 @@ server_main(int argc, char **argv)
+ 		exit(1);
+ 	}
+ 
++	if (!opt.apps_socket)
++		database_drop_apps(&gdbh);
++
+ 	err = init_protocols(opt.protocol_db);
+ 
+ 	if (err) {
+@@ -350,6 +361,15 @@ server_main(int argc, char **argv)
  		exit(1);
  	}
  
