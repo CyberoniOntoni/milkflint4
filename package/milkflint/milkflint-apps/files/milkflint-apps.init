@@ -12,19 +12,32 @@ START=96
 USE_PROCD=1
 
 DIR=/var/run/milkflint-apps
+RULES=/usr/share/milkflint-apps/copy.nft
 
 is_on() {
 	[ "$(uci -q get milkflint.datastats.apps)" = 1 ] && [ "$(uci -q get milkflint.datastats.enabled)" != 0 ]
 }
 
-# $1: packets before a connection is offloaded, or nothing for firewall4's default
-offload_after() {
-	[ "$(uci -q get 'firewall.@defaults[0].flow_offloading_after')" = "$1" ] && return
-	if [ -n "$1" ]; then
+# The part in the firewall's own settings, so that a firewall that is stopped and
+# started has it again. $1: 1 or 0
+in_firewall() {
+	local after
+
+	after="$(uci -q get 'firewall.@defaults[0].flow_offloading_after')"
+	if [ "$1" = 1 ]; then
+		[ "$after" = 16 ] && [ "$(uci -q get firewall.milkflint_apps.path)" = "$RULES" ] && return
 		uci -q get 'firewall.@defaults[0]' >/dev/null || return
-		uci -q set "firewall.@defaults[0].flow_offloading_after=$1"
+		uci -q batch <<-UCI
+			set firewall.@defaults[0].flow_offloading_after='16'
+			set firewall.milkflint_apps=include
+			set firewall.milkflint_apps.type='nftables'
+			set firewall.milkflint_apps.position='ruleset-append'
+			set firewall.milkflint_apps.path='$RULES'
+		UCI
 	else
+		[ -z "$after" ] && ! uci -q get firewall.milkflint_apps >/dev/null && return
 		uci -q delete 'firewall.@defaults[0].flow_offloading_after'
+		uci -q delete firewall.milkflint_apps
 	fi
 	uci -q commit firewall
 	/etc/init.d/firewall reload
@@ -34,7 +47,7 @@ start_service() {
 	if ! is_on; then
 		# a reload does not stop the service first
 		stop_service
-		offload_after ''
+		in_firewall 0
 		/etc/init.d/nlbwmon running && /etc/init.d/nlbwmon reload
 		return 0
 	fi
@@ -44,8 +57,8 @@ start_service() {
 	chmod 2750 "$DIR"
 	/etc/init.d/nlbwmon running && /etc/init.d/nlbwmon reload
 
-	offload_after 16
-	nft -f /usr/share/milkflint-apps/copy.nft
+	in_firewall 1
+	nft -f "$RULES"
 
 	procd_open_instance
 	procd_set_param command /usr/sbin/milkflint-apps -d "$DIR"

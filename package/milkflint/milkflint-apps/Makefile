@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=milkflint-apps
 PKG_VERSION:=6.1
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 # nDPI is linked into the program: nothing else on the router uses it
 PKG_SOURCE:=nDPI-$(PKG_VERSION)-qubitowl.tar.gz

@@ -68,6 +68,7 @@ struct flow {
 	uint32_t packets;
 	uint32_t ports;			/* of both ends, and what they talk */
 	uint8_t proto, version;
+	bool data;			/* more than the opening of a TCP connection */
 	uint64_t seen;
 	struct ndpi_flow_struct *ndpi;
 };
@@ -75,7 +76,9 @@ struct flow {
 static struct ndpi_detection_module_struct *ndpi;
 static struct flow *buckets[BUCKETS], *oldest, *newest;
 static unsigned int flows;
-static struct { uint32_t id, seen; } done[DONE];
+/* the last connection of each slot that was read, or that waits: it was opened,
+ * and has sent nothing yet */
+static struct { uint32_t id, seen; bool waits; } done[DONE];
 static struct app_msg pending[MAX_PENDING];
 static unsigned int n_pending;
 static const char *sock_name;
@@ -180,12 +183,18 @@ static void set_done(uint32_t id, uint64_t now)
 {
 	done[slot(id, DONE)].id = id;
 	done[slot(id, DONE)].seen = now;
+	done[slot(id, DONE)].waits = false;
 }
 
 static bool is_done(uint32_t id, uint64_t now)
 {
-	return done[slot(id, DONE)].id == id &&
+	return done[slot(id, DONE)].id == id && !done[slot(id, DONE)].waits &&
 	       (uint32_t)now - done[slot(id, DONE)].seen < DONE_MS;
+}
+
+static bool is_waiting(uint32_t id)
+{
+	return done[slot(id, DONE)].id == id && done[slot(id, DONE)].waits;
 }
 
 static void unlink_age(struct flow *f)
@@ -202,18 +211,10 @@ static void link_newest(struct flow *f)
 	newest = f;
 }
 
-static void finish(struct flow *f, ndpi_protocol p)
+static void forget(struct flow *f)
 {
 	struct flow **at = &buckets[slot(f->id, BUCKETS)];
-	uint16_t app = app_of(p);
 
-	if (app)
-		send_name(f->id, app);
-	if (verbose)
-		printf("%u %s after %u\n", ntohl(f->id),
-		       app ? ndpi_get_proto_name(ndpi, app) : "-", f->packets);
-
-	set_done(f->id, f->seen);
 	while (*at != f)
 		at = &(*at)->next;
 	*at = f->next;
@@ -223,8 +224,29 @@ static void finish(struct flow *f, ndpi_protocol p)
 	flows--;
 }
 
+static void finish(struct flow *f, ndpi_protocol p)
+{
+	uint16_t app = app_of(p);
+
+	if (app)
+		send_name(f->id, app);
+	if (verbose)
+		printf("%u %s after %u\n", ntohl(f->id),
+		       app ? ndpi_get_proto_name(ndpi, app) : "-", f->packets);
+
+	set_done(f->id, f->seen);
+	forget(f);
+}
+
 static void give_up(struct flow *f)
 {
+	/* opened ahead of time: its name comes with its first data */
+	if (!f->data) {
+		set_done(f->id, f->seen);
+		done[slot(f->id, DONE)].waits = true;
+		forget(f);
+		return;
+	}
 	finish(f, ndpi_detection_giveup(ndpi, f->ndpi));
 }
 
@@ -267,6 +289,7 @@ static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now
 	uint16_t port[2];
 	uint32_t ports;
 	size_t l4;
+	bool data, waited;
 
 	if (len > UINT16_MAX || !fit_length(p, len, &proto, &l4))
 		return;
@@ -275,6 +298,11 @@ static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now
 		return;
 	}
 
+	data = proto == IPPROTO_UDP || len > l4 + (p[l4 + 12] >> 4) * 4;
+	waited = is_waiting(id);
+	if (waited && !data)
+		return;
+
 	memcpy(port, p + l4, sizeof(port));
 	ports = (uint32_t)port[reply] << 16 | port[!reply];
 
@@ -282,7 +310,7 @@ static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now
 		;
 	if (!f) {
 		/* a TCP connection that was there before: its start is gone */
-		if (proto == IPPROTO_TCP && !(p[l4 + 13] & 0x02)) {
+		if (proto == IPPROTO_TCP && !waited && !(p[l4 + 13] & 0x02)) {
 			set_done(id, now);
 			return;
 		}
@@ -310,6 +338,7 @@ static void packet(uint32_t id, bool reply, uint8_t *p, size_t len, uint64_t now
 		unlink_age(f);
 	}
 	link_newest(f);
+	f->data |= data;
 	f->seen = now;
 	f->packets++;
 
