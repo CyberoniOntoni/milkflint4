@@ -24,14 +24,15 @@ python3 -I "$H/replay-make.py" "$W/nDPI" "$W/udp.json" >/dev/null
 
 for kind in before after; do
 	d=$(mktemp -d); mkdir "$d/uci"
-	n=0; [ $kind = after ] && n=16
+	n=0; copy=; [ $kind = after ] && n=16 && copy=", \"include\": [ { \"type\": \"nftables\", \"position\": \"ruleset-append\", \"path\": \"$W/tests/copy.nft\" } ]"
 	cat >"$d/uci/firewall.json" <<-J
 	{ "defaults": [ { "input": "ACCEPT", "output": "ACCEPT", "forward": "REJECT", "flow_offloading": "1", "flow_offloading_after": "$n" } ],
 	  "zone": [ { "name": "lan", "network": "lan", "input": "ACCEPT", "output": "ACCEPT", "forward": "ACCEPT", "auto_helper": 0 },
 	            { "name": "wan", "network": "wan", "input": "ACCEPT", "output": "ACCEPT", "forward": "REJECT", "masq": "1", "mtu_fix": "1", "auto_helper": 0 } ],
-	  "forwarding": [ { "src": "lan", "dest": "wan" } ] }
+	  "forwarding": [ { "src": "lan", "dest": "wan" } ]$copy }
 	J
 	echo '{}' >"$d/uci/helpers.json"
+	mkdir "$d/fs"; echo there >"$d/fs/open~$(echo "$W/tests/copy.nft" | tr -c 'A-Za-z0-9_\n-' _).txt"
 	(cd "$W/firewall4" && "$W/ucode/ucode" -S -T, -L "$W/ucode" -L./tests/lib -L./root/usr/share/ucode \
 		-D MOCK_SEARCH_PATH='["'"$d"'", "./tests/mocks"]' -l mocklib -l fw4 - <"$H/rules.uc") >"$W/$kind.nft"
 	rm -r "$d"

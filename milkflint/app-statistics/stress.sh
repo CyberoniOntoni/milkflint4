@@ -11,10 +11,10 @@ flood() { # $1 name
 	ok "$1: other connections work and are accelerated" "grep -q '\"bad\": \[\]' /run/result.json && [ \$(sort -n /run/offload | tail -1) -gt 0 ]"
 }
 
-echo "== 6 a flood of new connections, without and with names"
+echo "== 7 a flood of new connections, without and with names"
 nft delete table inet milkflint_apps; nft -f $WORK/before.nft
 flood "as today"
-nft -f $WORK/after.nft; nft -f $H/copy.nft; detect
+nft -f $WORK/after.nft; detect
 flood "with names"
 sleep 5	# until the last ones have a name
 grep -E 'VmHWM' /proc/$APP/status /proc/$NLB/status
@@ -26,10 +26,10 @@ ok "it read most of the flood" "[ \$(grep -c 'after' /run/names.log) -gt \$(( \$
 echo "names: $(grep -c ' - after' /run/names.log) without, $(grep -vc ' - after' /run/names.log) with"
 kill $APP; wait $APP; nft delete table inet milkflint_apps; nft -f $WORK/before.nft
 flood "as today, again"
-nft -f $WORK/after.nft; nft -f $H/copy.nft; detect
+nft -f $WORK/after.nft; detect
 sleep 12; fresh; visit 1 0; judge "after the flood" 95
 
-echo "== 7 a full database"
+echo "== 8 a full database"
 LIMIT=30; fresh; visit 2 0; judge "30 rows at most" any
 ok "the database is full of applications but for its last fifth" "[ \$($WORK/bin/nlbw -c json -g fam,proto,ip,layer7 -p $H/protocols | grep -oE '\[(4|6),' | wc -l) -le 30 ]"
 

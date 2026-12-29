@@ -78,6 +78,8 @@ def fetch(host, name, size, reset=False, pause=0):
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
     raw = socket.create_connection((host, 443), 20)
+    if size == SIZES[0] and name == TLS[0][0]:
+        time.sleep(5)  # opened ahead of time, as browsers do
     s = ctx.wrap_socket(raw, server_hostname=name)
     for part in range(4 if pause else 1):
         s.sendall(b"%d" % size)

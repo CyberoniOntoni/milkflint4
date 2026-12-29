@@ -35,8 +35,9 @@ sleep 3
 S=/run/milkflint-apps
 mkdir -p $S /run/db /run/tmp; chgrp nogroup $S; chmod 2750 $S
 
+NAMES="-A $S/names.sock"
 count() {
-	$WORK/bin/nlbwmon -A $S/names.sock -o /run/db -p $H/protocols -r 2s -i 1h -I 1 -G 10 -L ${LIMIT:-50000} \
+	$WORK/bin/nlbwmon $NAMES -o /run/db -p $H/protocols -r 2s -i 1h -I ${DAY:-1} -G 10 -L ${LIMIT:-50000} \
 		-s 192.168.26.0/24 -s 2001:db8:1000:1::/64 & NLB=$!
 }
 detect() { $WORK/bin/milkflint-apps -d $S -u nobody -v >>/run/names.log & APP=$!; }
@@ -53,14 +54,16 @@ judge() { # $1 name, $2 expected share of names, $3 mode
 }
 
 echo "== rules of firewall4"
-nft -f $WORK/after.nft && nft -f $H/copy.nft; ok "the rules load" "[ $? = 0 ]"
+nft -f $WORK/after.nft; ok "the rules load" "[ $? = 0 ]"
+nft flush ruleset; nft -f $WORK/after.nft
+ok "a firewall that is stopped and started has the copies again" "nft list table inet milkflint_apps | grep -q 'log group 77'"
 nft list chain inet fw4 forward | grep "flow add"
 
 if [ $PART = stress ]; then . $H/stress.sh; exit; fi
 
 echo "== 1 named and counted"
 fresh; detect; sleep 1
-ok "the detector has no root, network or files" "[ \$(awk '/^Uid/{print \$2}' /proc/$APP/status) != 0 ] && grep -q '^CapEff:.*0000000000000000' /proc/$APP/status && [ \$(nsenter -t $APP -n ls /sys/class/net 2>/dev/null | wc -l) -ge 0 ] && [ \$(readlink /proc/$APP/ns/net) != \$(readlink /proc/self/ns/net) ] && [ \$(readlink /proc/$APP/root) = $S ]"
+ok "the detector has no root, network or files" "[ \$(awk '/^Uid/{print \$2}' /proc/$APP/status) != 0 ] && grep -q '^CapEff:.*0000000000000000' /proc/$APP/status && nsenter -t $APP -n ip -o link | grep -q LOOPBACK && ! nsenter -t $APP -n ip -o link | grep -qE '[<,]UP[,>]|veth|pppoe|eth' && [ \$(readlink /proc/$APP/ns/net) != \$(readlink /proc/self/ns/net) ] && [ \$(readlink /proc/$APP/root) = $S ]"
 watch_offload & visit 2 0; kill $!
 ok "connections are accelerated after their first packets" "[ \$(sort -n /run/offload | tail -1) -gt 0 ]"
 judge "all kinds, half of the TLS ones reset" 95
@@ -98,7 +101,17 @@ last=$(date +%Y-%m-01); date -s "$(date -d '3 months' +%Y-%m-02)" >/dev/null; co
 $WORK/bin/nlbw -c json -g mac,layer7 -p $H/protocols -t $last >/run/gap.json
 ok "a month before a gap has none either" "grep -qE 'HTTPS|other' /run/gap.json && ! grep -qE \"\$APPS\" /run/gap.json"
 
-echo "== 5 switched off"
+echo "== 5 names not wanted any more, and another day to start again on"
+usage() { $WORK/bin/nlbw -c json -g $1 -p $H/protocols ${2:+-t $2}; }
+fresh; visit 1 0; sleep 14; before=$(usage mac); during=$(usage mac,layer7)
+kill $NLB; wait $NLB 2>/dev/null; NAMES=; count; sleep 1
+ok "switched off: no names of this period, the same totals" "echo '$during' | grep -qE '$APPS' && ! usage mac,layer7 | grep -qE '$APPS' && [ '$before' = \"\$(usage mac)\" ]"
+NAMES="-A $S/names.sock"; fresh; visit 1 0; sleep 8; kill $NLB; wait $NLB 2>/dev/null
+first=$(date +%Y%m01); had=$(python3 $H/dbapps.py /run/db/$first.db*); DAY=20; count; sleep 2
+ok "another start day: no names in the period before" "[ $had -gt 0 ] && [ \$(python3 $H/dbapps.py /run/db/$first.db*) = 0 ]"
+unset DAY
+
+echo "== 6 switched off"
 kill $APP; nft delete table inet milkflint_apps; nft -f $WORK/before.nft
 fresh; watch_offload & visit 1 0; kill $!; ok "connections are accelerated" "[ \$(sort -n /run/offload | tail -1) -gt 0 ]"
 judge "as today" none
