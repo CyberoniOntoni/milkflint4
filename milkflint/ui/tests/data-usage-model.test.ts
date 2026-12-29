@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { UsageRow } from '../src/features/data-statistics/api.ts';
-import { macFromPath, shownRows, totals } from '../src/features/data-statistics/model.ts';
+import { macFromPath, namedRows, shownRows, totals } from '../src/features/data-statistics/model.ts';
 
 const row = (key: string, ip: string | undefined, rx: number, tx: number): UsageRow => ({ key, ip, conns: 1, rx, tx });
 const rows = [
@@ -40,4 +40,16 @@ test('by application: every row, whatever device was asked for', () => {
 test('totals add up what is shown', () => {
   assert.deepEqual(totals(shownRows(rows, 'devices', router, undefined)), { rx: 150, tx: 15 });
   assert.deepEqual(totals([]), { rx: 0, tx: 0 });
+});
+
+test('with named applications, web traffic without a name is one row, in its place', () => {
+  const app = (key: string, rx: number): UsageRow => ({ key, ip: undefined, conns: 2, rx, tx: 1 });
+  assert.deepEqual(namedRows([app('YouTube', 500), app('HTTPS', 400), app('Steam', 300), app('QUIC', 200), app('DNS', 5)]), [
+    { key: 'Other web', ip: undefined, conns: 4, rx: 600, tx: 2 },
+    app('YouTube', 500),
+    app('Steam', 300),
+    app('DNS', 5),
+  ]);
+  assert.deepEqual(namedRows([app('Steam', 300)]), [app('Steam', 300)]);
+  assert.deepEqual(namedRows([]), []);
 });

@@ -5,6 +5,9 @@
 // devices links here). Counting can be turned off; while it's off the page
 // says so and how to turn it on. Optional Last 24 hours (off by default)
 // samples every 5 minutes into /tmp and saves snapshots to /etc/milkflint/usage-history.json across reboots.
+// Applications go by their port until Name applications is on (off by default):
+// then milkflint-apps reads the first packets of each connection. A device's
+// page opens on its applications while that is on.
 import { ArrowDownIcon, ArrowUpIcon, ChartColumnIcon, PackageXIcon } from 'lucide-react';
 import { type ReactElement, type ReactNode, useCallback, useState } from 'react';
 import { ApplyStatus } from '@/components/apply-status';
@@ -35,7 +38,7 @@ import { explain } from '@/components/explain';
 import { deviceLabel, UNNAMED_DEVICE } from '../clients/model';
 import { getPeriods, getUsage, getUsageHistory, loadNames, loadRouterIps, periodStart, type UsageRow } from './api';
 import { deviceUsage, HISTORY_INTERVAL, HISTORY_WINDOWS, type HistoryHours, rateSeries, slotValues, spanLabel } from './history';
-import { macFromPath, shownRows, totals, type View } from './model';
+import { macFromPath, namedRows, shownRows, totals, type View } from './model';
 
 const DOWN = 'var(--chart-2)';
 const UP = 'var(--chart-1)';
@@ -89,12 +92,15 @@ function UsageList({
   view,
   names,
   connections = true,
+  links = false,
 }: {
   rows: readonly UsageRow[];
   view: View;
   names: Map<string, string>;
   /** nlbwmon connection counts; off for Last 24 hours diffs. */
   connections?: boolean;
+  /** A device's name opens its applications. */
+  links?: boolean;
 }): ReactElement {
   const top = Math.max(1, ...rows.map((r) => r.rx + r.tx));
   const shown = rows.slice(0, 50);
@@ -102,7 +108,13 @@ function UsageList({
     view === 'devices' ? (
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className={names.has(r.key.toLowerCase()) ? 'truncate font-medium' : 'truncate text-muted-foreground'}>
-          {deviceLabel(names.get(r.key.toLowerCase()))}
+          {links ? (
+            <a href={href('data-statistics', r.key.toLowerCase())} className="underline-offset-4 hover:underline">
+              {deviceLabel(names.get(r.key.toLowerCase()))}
+            </a>
+          ) : (
+            deviceLabel(names.get(r.key.toLowerCase()))
+          )}
         </span>
         <span className="font-mono text-xs break-all text-muted-foreground">{r.ip ?? r.key}</span>
       </span>
@@ -164,6 +176,8 @@ interface Form {
   enabled: boolean;
   /** Last 24 hours samples; off by default. Persists to /etc/milkflint/usage-history.json on stop/reboot. */
   history: boolean;
+  /** Applications by name, not by port; off by default */
+  apps: boolean;
   day: string;
 }
 
@@ -186,6 +200,7 @@ async function loadSettings(): Promise<Settings> {
     toggle: ds !== undefined,
     enabled: bool(ds, 'enabled', true),
     history: bool(ds, 'history', false),
+    apps: bool(ds, 'apps', false),
     section: s?.['.name'],
     day: /^\d+$/.test(interval) ? interval : 'custom',
   };
@@ -200,6 +215,9 @@ function toChanges(f: Form, data: Settings): Change[] {
   }
   if (history !== data.history) {
     changes.push({ op: 'set', config: 'milkflint', section: 'datastats', values: { history: history ? '1' : '0' } });
+  }
+  if (f.apps !== data.apps) {
+    changes.push({ op: 'set', config: 'milkflint', section: 'datastats', values: { apps: f.apps ? '1' : '0' } });
   }
   if (f.day !== data.day && data.section !== undefined) {
     changes.push({ op: 'set', config: 'nlbwmon', section: data.section, values: { database_interval: f.day } });
@@ -373,12 +391,20 @@ export function DataStatisticsPage(): ReactElement {
   const names = usePoll(loadNames, 60_000).data ?? new Map<string, string>();
   const routerIps = usePoll(loadRouterIps, 300_000).data;
   const [period, setPeriod] = useState('');
-  const [view, setView] = useState<View>('devices');
+  const [picked, setPicked] = useState<{ view: View; one: string | undefined }>();
   const [hours, setHours] = useState<HistoryHours>(24);
-  const usage = usePoll(() => getUsage(period, view === 'devices' ? 'mac' : 'layer7'), 30_000, `${period}/${view}`);
   const settings = useLoad(loadSettings);
   const [edit, setEdit] = useState<Form>();
-  const sub = useSubPath();
+  const one = macFromPath(useSubPath());
+  const apps = periods.data?.apps;
+  const appsOn = apps?.installed === true && apps.enabled;
+  // a choice is for the page it was made on: all devices, or this one
+  const view = picked !== undefined && picked.one === one ? picked.view : one !== undefined && appsOn ? 'apps' : 'devices';
+  const usage = usePoll(
+    () => (view === 'devices' ? getUsage(period, 'mac') : getUsage(period, 'layer7', one)),
+    30_000,
+    `${period}/${view}/${view === 'apps' ? (one ?? '') : ''}`,
+  );
   const { reload } = settings;
   const { refresh: refreshPeriods } = periods;
   const { refresh: refreshUsage } = usage;
@@ -395,17 +421,19 @@ export function DataStatisticsPage(): ReactElement {
   const set = <K extends keyof Form>(key: K, value: Form[K]): void => {
     setEdit((current) => {
       const base = current ?? saved;
-      return base === undefined ? undefined : { enabled: base.enabled, history: base.history, day: base.day, [key]: value };
+      return base === undefined
+        ? undefined
+        : { enabled: base.enabled, history: base.history, apps: base.apps, day: base.day, [key]: value };
     });
   };
   const dirty =
     edit !== undefined &&
     saved !== undefined &&
-    (edit.enabled !== saved.enabled || edit.history !== saved.history || edit.day !== saved.day);
+    (edit.enabled !== saved.enabled || edit.history !== saved.history || edit.apps !== saved.apps || edit.day !== saved.day);
   const historyOn = saved?.history === true;
 
-  const one = view === 'devices' ? macFromPath(sub) : undefined;
-  const rows = shownRows(usage.data ?? [], view, routerIps, one);
+  const counted = shownRows(usage.data ?? [], view, routerIps, one);
+  const rows = view === 'apps' && appsOn ? namedRows(counted) : counted;
   const sum = totals(rows);
   const list = periods.data?.periods ?? [];
   const current = period === '' ? list[0] : period;
@@ -473,7 +501,15 @@ export function DataStatisticsPage(): ReactElement {
             <Card className="gap-0 pb-0">
               <CardHeading
                 title={view === 'devices' ? 'By device' : 'By application'}
-                description="Busiest first. Counted from the router’s connection tracking, every 30 s."
+                description={
+                  view === 'devices' || apps?.installed !== true
+                    ? 'Busiest first. Counted from the router’s connection tracking, every 30 s.'
+                    : !appsOn
+                      ? 'Busiest first, by port. Name applications, below, shows them by name.'
+                      : period === ''
+                        ? 'Busiest first. Web traffic without a known application is under Other web.'
+                        : 'Names are kept for this period only. Earlier applications are under Other.'
+                }
                 action={
                   <Segmented<View>
                     label="Group by"
@@ -482,7 +518,9 @@ export function DataStatisticsPage(): ReactElement {
                       { value: 'devices', label: 'Devices' },
                       { value: 'apps', label: 'Applications' },
                     ]}
-                    onChange={setView}
+                    onChange={(v) => {
+                      setPicked({ view: v, one });
+                    }}
                   />
                 }
               />
@@ -503,7 +541,7 @@ export function DataStatisticsPage(): ReactElement {
                       : 'Nothing counted for this device in this period.'}
                   </p>
                 ) : (
-                  <UsageList rows={rows} view={view} names={names} />
+                  <UsageList rows={rows} view={view} names={names} links={appsOn && one === undefined} />
                 )}
               </div>
             </Card>
@@ -530,7 +568,7 @@ export function DataStatisticsPage(): ReactElement {
                     onCheckedChange={(v) => {
                       setEdit((current) => {
                         const base = current ?? saved;
-                        return { enabled: v, history: v ? base.history : false, day: base.day };
+                        return { enabled: v, history: v ? base.history : false, apps: base.apps, day: base.day };
                       });
                     }}
                   />
@@ -551,6 +589,33 @@ export function DataStatisticsPage(): ReactElement {
                     disabled={!form.enabled}
                     onCheckedChange={(v) => {
                       set('history', v);
+                    }}
+                  />
+                </Field>
+              )}
+              {saved.toggle && apps?.installed === true && (
+                <Field
+                  id="ds-apps"
+                  label="Name applications"
+                  {...explain(
+                    'Shows which applications each device uses, like YouTube or Steam. The names stay on the router, for this period only.',
+                    ['milkflint.datastats.apps', 'firewall.@defaults[0].flow_offloading_after'],
+                    <>
+                      <p>
+                        The router reads copies of the first packets of each connection, and of the few packets of nearly silent
+                        ones. After 16 packets, hardware acceleration takes over as usual. The router stores totals only: no
+                        sites, and nothing of what was sent.
+                      </p>
+                      <p>Encrypted connections do not always tell their application, and some names can be wrong.</p>
+                    </>,
+                  )}
+                >
+                  <Switch
+                    id="ds-apps"
+                    checked={form.apps}
+                    disabled={!form.enabled}
+                    onCheckedChange={(v) => {
+                      set('apps', v);
                     }}
                   />
                 </Field>

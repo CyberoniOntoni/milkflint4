@@ -9,6 +9,8 @@ const periodsSchema = z.object({
   installed: z.boolean(),
   /** Off: nlbwmon is stopped and counts nothing. Absent from older routers, where it's always on. */
   enabled: z.boolean().optional(),
+  /** The program that names applications. Absent, or not installed, where the firmware has none. */
+  apps: z.object({ installed: z.boolean(), enabled: z.boolean() }).optional(),
   periods: z.array(z.string()),
 });
 
@@ -53,9 +55,9 @@ export interface UsageRow {
   tx: number;
 }
 
-/** nlbwmon's table for a period ('' = current), as rows by device (mac) or by application (layer7). */
-export async function getUsage(period: string, group: 'mac' | 'layer7'): Promise<UsageRow[]> {
-  const t = await call('milkflint.traffic', 'usage', { period, group }, tableSchema);
+/** nlbwmon's table for a period ('' = current), as rows by device (mac) or by application (layer7), of one device (mac) if given. */
+export async function getUsage(period: string, group: 'mac' | 'layer7', mac = ''): Promise<UsageRow[]> {
+  const t = await call('milkflint.traffic', 'usage', { period, group, mac }, tableSchema);
   const col = (name: string): number => t.columns.indexOf(name);
   const [cKey, cIp, cConns, cRx, cTx] = [col(group), col('ip'), col('conns'), col('rx_bytes'), col('tx_bytes')];
   const num = (v: string | number | null | undefined): number => (typeof v === 'number' ? v : 0);

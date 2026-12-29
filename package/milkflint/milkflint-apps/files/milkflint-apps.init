@@ -1,0 +1,78 @@
+#!/bin/sh /etc/rc.common
+# App statistics: off unless milkflint.datastats.apps is 1 and Data Statistics
+# itself is on. When on, three things belong together:
+# - firewall4 offloads a connection after its first 16 packets, not before
+#   (firewall.@defaults[0].flow_offloading_after);
+# - an nftables table of our own copies those packets to a log group;
+# - milkflint-apps names them for nlbwmon, which gets its socket (see
+#   nlbwmon's own init script).
+# Without the program everything is counted by port, as before.
+
+START=96
+USE_PROCD=1
+
+DIR=/var/run/milkflint-apps
+RULES=/usr/share/milkflint-apps/copy.nft
+
+is_on() {
+	[ "$(uci -q get milkflint.datastats.apps)" = 1 ] && [ "$(uci -q get milkflint.datastats.enabled)" != 0 ]
+}
+
+# The part in the firewall's own settings, so that a firewall that is stopped and
+# started has it again. $1: 1 or 0
+in_firewall() {
+	local after
+
+	after="$(uci -q get 'firewall.@defaults[0].flow_offloading_after')"
+	if [ "$1" = 1 ]; then
+		[ "$after" = 16 ] && [ "$(uci -q get firewall.milkflint_apps.path)" = "$RULES" ] && return
+		uci -q get 'firewall.@defaults[0]' >/dev/null || return
+		uci -q batch <<-UCI
+			set firewall.@defaults[0].flow_offloading_after='16'
+			set firewall.milkflint_apps=include
+			set firewall.milkflint_apps.type='nftables'
+			set firewall.milkflint_apps.position='ruleset-append'
+			set firewall.milkflint_apps.path='$RULES'
+		UCI
+	else
+		[ -z "$after" ] && ! uci -q get firewall.milkflint_apps >/dev/null && return
+		uci -q delete 'firewall.@defaults[0].flow_offloading_after'
+		uci -q delete firewall.milkflint_apps
+	fi
+	uci -q commit firewall
+	/etc/init.d/firewall reload
+}
+
+start_service() {
+	if ! is_on; then
+		# a reload does not stop the service first
+		stop_service
+		in_firewall 0
+		/etc/init.d/nlbwmon running && /etc/init.d/nlbwmon reload
+		return 0
+	fi
+
+	mkdir -p "$DIR"
+	chgrp milkapps "$DIR"
+	chmod 2750 "$DIR"
+	/etc/init.d/nlbwmon running && /etc/init.d/nlbwmon reload
+
+	in_firewall 1
+	nft -f "$RULES"
+
+	procd_open_instance
+	procd_set_param command /usr/sbin/milkflint-apps -d "$DIR"
+	procd_set_param respawn 3600 5 5
+	procd_set_param nice 10
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+stop_service() {
+	nft delete table inet milkflint_apps 2>/dev/null
+	return 0
+}
+
+service_triggers() {
+	procd_add_reload_trigger milkflint
+}

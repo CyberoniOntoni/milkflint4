@@ -24,6 +24,8 @@ log-viewer-history off
 glinet-panel-ui on
 mesh11sd on
 milkflint-adguardhome on
+# Does nothing until app statistics is on (milkflint.datastats.apps).
+milkflint-apps on
 milkflint-airtime on
 milkflint-banip on
 # Does nothing until the Cloudflare Tunnel page turns the tunnel on.
